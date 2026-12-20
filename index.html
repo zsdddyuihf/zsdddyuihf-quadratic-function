@@ -56,8 +56,19 @@
   /* 绘图区：占满剩余高度 */
   .canvas-card{flex:1;min-height:0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;box-shadow:0 1px 3px rgba(31,45,61,.08);display:flex;flex-direction:column}
   .canvas-box{position:relative;width:100%;flex:1;min-height:340px}
-  canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
   footer{font-size:12px;color:var(--sub);text-align:center;padding:6px 0 4px}
+
+  /* 视图工具条：缩放 / 重置 */
+  .toolbar{position:absolute;top:12px;right:12px;display:flex;gap:8px;z-index:2}
+  .toolbar button{
+    width:38px;height:38px;border:1px solid var(--line);background:#fff;color:var(--ink);
+    border-radius:10px;font-size:17px;cursor:pointer;box-shadow:0 1px 3px rgba(31,45,61,.12);
+    display:flex;align-items:center;justify-content:center;
+  }
+  .toolbar button.reset{width:auto;padding:0 12px;font-size:13.5px}
+  .toolbar button:hover{background:#f0f5fc}
+
   @media (max-width:760px){
     .inputs{grid-template-columns:1fr 1fr 1fr;gap:8px}
     .info .row{font-size:13.5px}
@@ -68,7 +79,7 @@
 <div class="wrap">
   <header>
     <h1>二次函数图像演示：y = ax² + bx + c</h1>
-    <p>输入系数 a、b、c，页面会实时绘制抛物线，并显示开口方向、对称轴、顶点、交点等关键信息。</p>
+    <p>输入系数 a、b、c，页面会实时绘制抛物线，并显示开口方向、对称轴、顶点、交点等关键信息；可拖动平移、滚轮或按钮缩放。</p>
   </header>
 
   <!-- 顶部：可折叠的输入与结果面板 -->
@@ -121,6 +132,11 @@
   <section class="card canvas-card">
     <div class="canvas-box" id="canvasBox">
       <canvas id="cv"></canvas>
+      <div class="toolbar">
+        <button id="zoomIn" type="button" title="放大">＋</button>
+        <button id="zoomOut" type="button" title="缩小">−</button>
+        <button id="resetView" type="button" class="reset" title="回到自动适配视图">重置</button>
+      </div>
     </div>
   </section>
 
@@ -138,16 +154,15 @@
       box = document.getElementById('canvasBox'),
       panelCard = document.getElementById('panelCard'),
       toggleBtn = document.getElementById('toggleBtn'),
+      zoomInBtn = document.getElementById('zoomIn'),
+      zoomOutBtn = document.getElementById('zoomOut'),
+      resetBtn = document.getElementById('resetView'),
       ctx = cv.getContext('2d');
 
   var COLOR = {
     curve:'#2563b8', vertex:'#d64545', yint:'#2e9e6b', xint:'#e08a1e',
     axis:'#33475b', grid:'#e8eef4', text:'#5b6b7c', dash:'#b9c8d6'
   };
-
-  /* 固定坐标系：范围 ±5.5，整数刻度 −5 … 5 */
-  var RANGE = 5.5;
-  var range = { xMin:-RANGE, xMax:RANGE, yMin:-RANGE, yMax:RANGE };
 
   /* ---------- 工具函数 ---------- */
   function num(v){ var n = parseFloat(v); return isNaN(n) ? 0 : n; }
@@ -158,6 +173,7 @@
     return String(r);
   }
   function fmtPt(x,y){ return '(' + fmt(x) + ', ' + fmt(y) + ')'; }
+  function clamp(v, lo, hi){ return Math.min(Math.max(v, lo), hi); }
 
   function readCoeffs(){
     return { a:num(inpA.value), b:num(inpB.value), c:num(inpC.value) };
@@ -230,66 +246,155 @@
     draw();
   }
 
+  /* ---------- 视图：自动适配包围盒 + 用户平移缩放 ---------- */
+  var fitBox = null;
+  var view = null;
+
+  function cloneBox(b){ return { xMin:b.xMin, xMax:b.xMax, yMin:b.yMin, yMax:b.yMax }; }
+
+  function fitRange(a,b,c,valid){
+    if(!valid){
+      return { xMin:-5.5, xMax:5.5, yMin:-5.5, yMax:5.5 };
+    }
+    var xv = -b/(2*a), yv = a*xv*xv + b*xv + c;
+    var pts = [{ x:xv, y:yv }, { x:0, y:c }];
+    var d = b*b - 4*a*c, roots = [];
+    if(d > 0){
+      var s = Math.sqrt(d);
+      roots = [(-b - s)/(2*a), (-b + s)/(2*a)];
+    }else if(d === 0){
+      roots = [xv];
+    }
+    roots.forEach(function(r){ pts.push({ x:r, y:0 }); });
+    [-1,-0.5,0,0.5,1].forEach(function(k){
+      var x = xv + k;
+      pts.push({ x:x, y:a*x*x + b*x + c });
+    });
+
+    var xs = pts.map(function(p){return p.x;}), ys = pts.map(function(p){return p.y;});
+    var xMin = Math.min.apply(null,xs), xMax = Math.max.apply(null,xs);
+    var yMin = Math.min.apply(null,ys), yMax = Math.max.apply(null,ys);
+    var dx = xMax - xMin, dy = yMax - yMin;
+    if(dx < 1e-9) dx = 2;
+    if(dy < 1e-9) dy = 2;
+    var xPad = dx*0.16, yPad = dy*0.16;
+    xMin -= xPad; xMax += xPad; yMin -= yPad; yMax += yPad;
+    dx = xMax - xMin; dy = yMax - yMin;
+
+    var asp = W / H;
+    if(dx/dy < asp){
+      var nw = dy*asp, cx = (xMin+xMax)/2;
+      xMin = cx - nw/2; xMax = cx + nw/2;
+    }else{
+      var nh = dx/asp, cy = (yMin+yMax)/2;
+      yMin = cy - nh/2; yMax = cy + nh/2;
+    }
+    return { xMin:xMin, xMax:xMax, yMin:yMin, yMax:yMax };
+  }
+
+  function resetView(){
+    fitBox = fitRange(lastCoeff.a, lastCoeff.b, lastCoeff.c, lastCoeff.valid);
+    view = cloneBox(fitBox);
+    draw();
+  }
+
+  function zoomAt(clientX, clientY, factor){
+    if(!view || !fitBox) return;
+    var rect = cv.getBoundingClientRect();
+    var mx = (clientX - rect.left)/rect.width, my = (clientY - rect.top)/rect.height;
+    var dx = view.xMax - view.xMin, dy = view.yMax - view.yMin;
+    var baseDx = fitBox.xMax - fitBox.xMin, baseDy = fitBox.yMax - fitBox.yMin;
+    var ndx = clamp(dx*factor, baseDx/20, baseDx*4);
+    var f = ndx/dx, ndy = clamp(dy*f, baseDy/20, baseDy*4);
+    f = ndy/dy; ndx = dx*f;
+    var gx = view.xMin + mx*dx, gy = view.yMax - my*dy;
+    view.xMin = gx - mx*ndx; view.xMax = gx + (1-mx)*ndx;
+    view.yMin = gy - (1-my)*ndy; view.yMax = gy + my*ndy;
+    draw();
+  }
+
+  function panBy(dpx, dpy){
+    if(!view) return;
+    var dx = view.xMax - view.xMin, dy = view.yMax - view.yMin;
+    var gdx = dpx/W*dx, gdy = dpy/H*dy;
+    view.xMin -= gdx; view.xMax -= gdx;
+    view.yMin += gdy; view.yMax += gdy;
+    draw();
+  }
+
   /* ---------- 坐标变换 ---------- */
   function toPx(x, y){
-    var px = (x - range.xMin)/(range.xMax - range.xMin) * W;
-    var py = H - (y - range.yMin)/(range.yMax - range.yMin) * H;
+    var px = (x - view.xMin)/(view.xMax - view.xMin) * W;
+    var py = H - (y - view.yMin)/(view.yMax - view.yMin) * H;
     return [px, py];
   }
 
-  /* ---------- 网格与坐标轴 ---------- */
+  /* ---------- 自适应刻度步长 ---------- */
+  function niceStep(raw){
+    var s = Math.pow(10, Math.floor(Math.log10(raw)));
+    var m = raw/s;
+    if(m < 1.5) return s;
+    if(m < 3.5) return 2*s;
+    if(m < 7.5) return 5*s;
+    return 10*s;
+  }
+
   function drawGrid(){
     var ox = toPx(0,0)[0], oy = toPx(0,0)[1];
+    var xStep = niceStep((view.xMax-view.xMin)/Math.max(W/70,1));
+    var yStep = niceStep((view.yMax-view.yMin)/Math.max(H/70,1));
 
-    // 整数网格线（每 1 单位一格）
     ctx.strokeStyle = COLOR.grid;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    for(var i = -5; i <= 5; i++){
-      var px = toPx(i,0)[0];
+    var i, g;
+    var i0x = Math.ceil(view.xMin/xStep), i1x = Math.floor(view.xMax/xStep);
+    for(i = i0x; i <= i1x; i++){
+      g = i*xStep;
+      var px = toPx(g,0)[0];
       ctx.moveTo(px,0); ctx.lineTo(px,H);
-      var py = toPx(0,i)[1];
+    }
+    var i0y = Math.ceil(view.yMin/yStep), i1y = Math.floor(view.yMax/yStep);
+    for(i = i0y; i <= i1y; i++){
+      g = i*yStep;
+      var py = toPx(0,g)[1];
       ctx.moveTo(0,py); ctx.lineTo(W,py);
     }
     ctx.stroke();
 
-    // 坐标轴（加粗）
     ctx.strokeStyle = COLOR.axis; ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.moveTo(0, oy); ctx.lineTo(W, oy);
     ctx.moveTo(ox, 0); ctx.lineTo(ox, H);
     ctx.stroke();
 
-    // 箭头
     ctx.fillStyle = COLOR.axis;
     ctx.beginPath();
     ctx.moveTo(W, oy); ctx.lineTo(W-11, oy-5); ctx.lineTo(W-11, oy+5); ctx.closePath(); ctx.fill();
     ctx.beginPath();
     ctx.moveTo(ox, 0); ctx.lineTo(ox-5, 11); ctx.lineTo(ox+5, 11); ctx.closePath(); ctx.fill();
 
-    // 刻度短线 + 数字标签
     ctx.fillStyle = COLOR.text;
     ctx.font = '13px sans-serif';
 
-    // x 轴刻度
     ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    for(var gx = -5; gx <= 5; gx++){
-      if(Math.abs(gx) < 1e-9) continue;
-      var ppx = toPx(gx,0);
+    for(i = i0x; i <= i1x; i++){
+      g = i*xStep;
+      if(Math.abs(g) < 1e-9) continue;
+      var ppx = toPx(g,0);
       ctx.beginPath(); ctx.strokeStyle = COLOR.axis; ctx.lineWidth = 1.6;
       ctx.moveTo(ppx[0], oy-5); ctx.lineTo(ppx[0], oy+5); ctx.stroke();
-      ctx.fillText(fmt(gx), ppx[0], oy+8);
+      ctx.fillText(fmt(g), ppx[0], oy+8);
     }
-    // y 轴刻度（标签放在 y 轴左侧，避免与曲线重叠）
     ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-    for(var gy = -5; gy <= 5; gy++){
-      if(Math.abs(gy) < 1e-9) continue;
-      var ppy = toPx(0,gy);
+    for(i = i0y; i <= i1y; i++){
+      g = i*yStep;
+      if(Math.abs(g) < 1e-9) continue;
+      var ppy = toPx(0,g);
       ctx.beginPath(); ctx.strokeStyle = COLOR.axis; ctx.lineWidth = 1.6;
       ctx.moveTo(ox-5, ppy[1]); ctx.lineTo(ox+5, ppy[1]); ctx.stroke();
-      ctx.fillText(fmt(gy), ox-9, ppy[1]);
+      ctx.fillText(fmt(g), ox-9, ppy[1]);
     }
-    // 原点 O
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillText('O', ox+8, oy+16);
   }
@@ -306,18 +411,23 @@
     }
   }
 
+  var lastCoeff = { a:1, b:-2, c:-3, valid:true };
+
   function draw(){
     var coeff = readCoeffs();
     var a = coeff.a, b = coeff.b, c = coeff.c;
     var valid = Math.abs(a) > 1e-12;
+    lastCoeff = { a:a, b:b, c:c, valid:valid };
     var info = updateInfo(a,b,c,valid);
+
+    fitBox = fitRange(a,b,c,valid);
+    if(!view) view = cloneBox(fitBox);
 
     ctx.clearRect(0,0,W,H);
     drawGrid();
 
     if(!valid) return;
 
-    // 对称轴（虚线）
     var axisX = info.xv;
     var axisPx = toPx(axisX,0)[0];
     ctx.save();
@@ -326,23 +436,19 @@
     ctx.beginPath(); ctx.moveTo(axisPx,0); ctx.lineTo(axisPx,H); ctx.stroke();
     ctx.restore();
 
-    // 抛物线（加粗）
     ctx.strokeStyle = COLOR.curve; ctx.lineWidth = 3.2; ctx.lineJoin = 'round'; ctx.beginPath();
     var n = 240;
     for(var i=0;i<=n;i++){
-      var x = range.xMin + (range.xMax-range.xMin)*i/n;
+      var x = view.xMin + (view.xMax-view.xMin)*i/n;
       var y = a*x*x + b*x + c;
       var p = toPx(x,y);
       if(i===0) ctx.moveTo(p[0],p[1]); else ctx.lineTo(p[0],p[1]);
     }
     ctx.stroke();
 
-    // 顶点
     drawPoint(info.xv, info.yv, COLOR.vertex,
       '顶点 ' + fmtPt(info.xv, info.yv), 12, -14);
-    // y 轴交点
     drawPoint(0, c, COLOR.yint, '(0, ' + fmt(c) + ')', 12, 14);
-    // x 轴交点
     info.roots.forEach(function(r){
       drawPoint(r, 0, COLOR.xint, fmtPt(r,0), 12, -14);
     });
@@ -352,13 +458,43 @@
   toggleBtn.addEventListener('click', function(){
     var collapsed = panelCard.classList.toggle('collapsed');
     toggleBtn.textContent = collapsed ? '展开面板 ▼' : '收起面板 ▲';
-    // 面板高度变化后重新测量绘图区
     setTimeout(resize, 60);
   });
 
-  /* ---------- 交互 ---------- */
+  /* ---------- 缩放 / 平移交互 ---------- */
+  zoomInBtn.addEventListener('click', function(){
+    var rect = cv.getBoundingClientRect();
+    zoomAt(rect.left+rect.width/2, rect.top+rect.height/2, 1.25);
+  });
+  zoomOutBtn.addEventListener('click', function(){
+    var rect = cv.getBoundingClientRect();
+    zoomAt(rect.left+rect.width/2, rect.top+rect.height/2, 1/1.25);
+  });
+  resetBtn.addEventListener('click', resetView);
+
+  var dragging = false, lastX = 0, lastY = 0;
+  cv.addEventListener('pointerdown', function(e){
+    dragging = true; lastX = e.clientX; lastY = e.clientY;
+    cv.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  cv.addEventListener('pointermove', function(e){
+    if(!dragging) return;
+    panBy(e.clientX - lastX, e.clientY - lastY);
+    lastX = e.clientX; lastY = e.clientY;
+  });
+  ['pointerup','pointercancel'].forEach(function(ev){
+    cv.addEventListener(ev, function(){ dragging = false; });
+  });
+  cv.addEventListener('wheel', function(e){
+    e.preventDefault();
+    var f = e.deltaY < 0 ? 1.18 : 1/1.18;
+    zoomAt(e.clientX, e.clientY, f);
+  }, { passive:false });
+
+  /* ---------- 输入变化：重新计算适配视图 ---------- */
   [inpA,inpB,inpC].forEach(function(el){
-    el.addEventListener('input', draw);
+    el.addEventListener('input', resetView);
   });
   if(window.ResizeObserver){
     new ResizeObserver(resize).observe(box);
