@@ -11,43 +11,57 @@
     --warn-bg:#fdecec; --warn-ink:#b4232a; --warn-line:#f2b6b9;
   }
   *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
   body{
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
-    background:var(--bg);color:var(--ink);min-height:100vh;padding:16px;
+    background:var(--bg);color:var(--ink);min-height:100vh;padding:14px;display:flex;flex-direction:column;
   }
-  .wrap{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+  .wrap{flex:1;min-height:0;max-width:1180px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:12px}
   header h1{font-size:20px;font-weight:700}
   header p{color:var(--sub);font-size:13px;margin-top:4px}
-  .layout{display:grid;grid-template-columns:300px 1fr;gap:14px}
-  @media (max-width:760px){.layout{grid-template-columns:1fr}}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 1px 3px rgba(31,45,61,.08)}
-  .formula{font-size:17px;text-align:center;padding:10px 8px;background:#f0f5fc;border-radius:10px;margin-bottom:14px;font-weight:600}
-  .formula sub{font-size:.75em}
+
+  /* 可折叠面板 */
+  .panel-card{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 3px rgba(31,45,61,.08);overflow:hidden}
+  .panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px}
+  .panel-head .title{font-size:15px;font-weight:600}
+  .toggle-btn{
+    border:1px solid var(--accent);background:#fff;color:var(--accent);border-radius:9px;
+    padding:7px 14px;font-size:13.5px;cursor:pointer;white-space:nowrap;
+  }
+  .toggle-btn:hover{background:#f0f5fc}
+  .panel-body{padding:0 16px 16px}
+  .panel-card.collapsed .panel-body{display:none}
+
+  .formula{font-size:18px;text-align:center;padding:10px 8px;background:#f0f5fc;border-radius:10px;margin-bottom:14px;font-weight:600}
   .inputs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
   .field label{display:block;font-size:13px;color:var(--sub);margin-bottom:5px}
   .field input{
-    width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:9px;font-size:15px;
+    width:100%;padding:10px 10px;border:1px solid var(--line);border-radius:9px;font-size:16px;
     color:var(--ink);background:#fff;outline:none;
   }
   .field input:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(37,99,184,.15)}
-  .hint{font-size:12px;color:var(--sub);line-height:1.6}
   .warn{
     display:none;margin-top:10px;padding:10px 12px;border:1px solid var(--warn-line);background:var(--warn-bg);
     color:var(--warn-ink);border-radius:10px;font-size:13px;line-height:1.6;
   }
   .warn.show{display:block}
   .info{margin-top:14px;display:flex;flex-direction:column;gap:9px}
-  .info .row{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:8px 10px;background:#f7fafc;border-radius:9px}
+  .info .row{display:flex;justify-content:space-between;gap:10px;font-size:14.5px;padding:9px 10px;background:#f7fafc;border-radius:9px}
   .info .row .k{color:var(--sub);flex:none}
   .info .row .v{font-weight:600;text-align:right}
-  .info .row .v small{font-weight:400;color:var(--sub)}
-  .legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px;font-size:12.5px;color:var(--sub)}
+  .legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px;font-size:13px;color:var(--sub)}
   .legend span{display:inline-flex;align-items:center;gap:5px}
   .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
-  .canvas-card{padding:12px;display:flex;flex-direction:column}
-  .canvas-box{position:relative;width:100%;flex:1;min-height:380px}
+
+  /* 绘图区：占满剩余高度 */
+  .canvas-card{flex:1;min-height:0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;box-shadow:0 1px 3px rgba(31,45,61,.08);display:flex;flex-direction:column}
+  .canvas-box{position:relative;width:100%;flex:1;min-height:340px}
   canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-  footer{font-size:12px;color:var(--sub);text-align:center;padding:6px 0 14px}
+  footer{font-size:12px;color:var(--sub);text-align:center;padding:6px 0 4px}
+  @media (max-width:760px){
+    .inputs{grid-template-columns:1fr 1fr 1fr;gap:8px}
+    .info .row{font-size:13.5px}
+  }
 </style>
 </head>
 <body>
@@ -57,9 +71,13 @@
     <p>输入系数 a、b、c，页面会实时绘制抛物线，并显示开口方向、对称轴、顶点、交点等关键信息。</p>
   </header>
 
-  <div class="layout">
-    <!-- 左侧：输入与信息 -->
-    <section class="card">
+  <!-- 顶部：可折叠的输入与结果面板 -->
+  <section class="panel-card" id="panelCard">
+    <div class="panel-head">
+      <span class="title">系数输入与计算结果</span>
+      <button class="toggle-btn" id="toggleBtn" type="button">收起面板 ▲</button>
+    </div>
+    <div class="panel-body">
       <div class="formula">y = <span id="formulaExpr">x² − 2x − 3</span></div>
 
       <div class="inputs">
@@ -96,15 +114,15 @@
         <span><i class="dot" style="background:var(--yint)"></i>y 轴交点</span>
         <span><i class="dot" style="background:var(--xint)"></i>x 轴交点</span>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <!-- 右侧：坐标系 -->
-    <section class="card canvas-card">
-      <div class="canvas-box" id="canvasBox">
-        <canvas id="cv"></canvas>
-      </div>
-    </section>
-  </div>
+  <!-- 下方：坐标系 -->
+  <section class="card canvas-card">
+    <div class="canvas-box" id="canvasBox">
+      <canvas id="cv"></canvas>
+    </div>
+  </section>
 
   <footer>适用于课堂演示 · 手机与电脑浏览器均可打开 · 所有计算均在本地完成</footer>
 </div>
@@ -118,12 +136,18 @@
       warn = document.getElementById('warn'),
       cv = document.getElementById('cv'),
       box = document.getElementById('canvasBox'),
+      panelCard = document.getElementById('panelCard'),
+      toggleBtn = document.getElementById('toggleBtn'),
       ctx = cv.getContext('2d');
 
   var COLOR = {
     curve:'#2563b8', vertex:'#d64545', yint:'#2e9e6b', xint:'#e08a1e',
-    axis:'#33475b', grid:'#e8eef4', gridMinor:'#f2f6fa', text:'#5b6b7c', dash:'#b9c8d6'
+    axis:'#33475b', grid:'#e8eef4', text:'#5b6b7c', dash:'#b9c8d6'
   };
+
+  /* 固定坐标系：范围 ±5.5，整数刻度 −5 … 5 */
+  var RANGE = 5.5;
+  var range = { xMin:-RANGE, xMax:RANGE, yMin:-RANGE, yMax:RANGE };
 
   /* ---------- 工具函数 ---------- */
   function num(v){ var n = parseFloat(v); return isNaN(n) ? 0 : n; }
@@ -200,115 +224,85 @@
   function resize(){
     dpr = window.devicePixelRatio || 1;
     var rect = box.getBoundingClientRect();
-    W = Math.max(rect.width, 280); H = Math.max(rect.height, 320);
+    W = Math.max(rect.width, 280); H = Math.max(rect.height, 300);
     cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr);
     ctx.setTransform(dpr,0,0,dpr,0,0);
     draw();
   }
 
   /* ---------- 坐标变换 ---------- */
-  // 根据函数可见范围求 x/y 绘图区间
-  function computeRange(a,b,c,valid){
-    var pad = 1.2;
-    if(!valid){
-      return { xMin:-6, xMax:6, yMin:-6, yMax:6 };
-    }
-    var xv = -b/(2*a), yv = a*xv*xv + b*xv + c;
-    var half = 6;
-    var xs = [xv - half, xv, xv + half, 0];
-    var ys = xs.map(function(x){ return a*x*x + b*x + c; });
-    ys.push(yv, c);
-    var yMin = Math.min.apply(null, ys), yMax = Math.max.apply(null, ys);
-    var xMin = Math.min.apply(null, xs), xMax = Math.max.apply(null, xs);
-    var yPad = Math.max((yMax-yMin)*0.18, 1);
-    var xPad = Math.max((xMax-xMin)*0.15, 1);
-    // 保证原点附近仍在视野内（y 轴可见）
-    if(0 < xMin) xMin = Math.min(0, xMin - xPad);
-    if(0 > xMax) xMax = Math.max(0, xMax + xPad);
-    return {
-      xMin:xMin - xPad, xMax:xMax + xPad,
-      yMin:yMin - yPad, yMax:yMax + yPad
-    };
-  }
-
-  var range;
   function toPx(x, y){
     var px = (x - range.xMin)/(range.xMax - range.xMin) * W;
     var py = H - (y - range.yMin)/(range.yMax - range.yMin) * H;
     return [px, py];
   }
 
-  /* ---------- 绘图 ---------- */
+  /* ---------- 网格与坐标轴 ---------- */
   function drawGrid(){
-    ctx.lineWidth = 1;
-    // 网格（每单位一格）
-    var xStep = niceStep((range.xMax-range.xMin)/Math.max(W/70,1));
-    var yStep = niceStep((range.yMax-range.yMin)/Math.max(H/70,1));
+    var ox = toPx(0,0)[0], oy = toPx(0,0)[1];
 
+    // 整数网格线（每 1 单位一格）
     ctx.strokeStyle = COLOR.grid;
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    for(var x = Math.ceil(range.xMin/xStep)*xStep; x <= range.xMax; x += xStep){
-      var px = toPx(x,0)[0];
+    for(var i = -5; i <= 5; i++){
+      var px = toPx(i,0)[0];
       ctx.moveTo(px,0); ctx.lineTo(px,H);
-    }
-    for(var y = Math.ceil(range.yMin/yStep)*yStep; y <= range.yMax; y += yStep){
-      var py = toPx(0,y)[1];
+      var py = toPx(0,i)[1];
       ctx.moveTo(0,py); ctx.lineTo(W,py);
     }
     ctx.stroke();
 
-    // 坐标轴
-    var ox = toPx(0,0)[0], oy = toPx(0,0)[1];
-    ctx.strokeStyle = COLOR.axis; ctx.lineWidth = 1.6;
+    // 坐标轴（加粗）
+    ctx.strokeStyle = COLOR.axis; ctx.lineWidth = 2.4;
     ctx.beginPath();
-    // x 轴
     ctx.moveTo(0, oy); ctx.lineTo(W, oy);
-    // y 轴
     ctx.moveTo(ox, 0); ctx.lineTo(ox, H);
     ctx.stroke();
 
     // 箭头
     ctx.fillStyle = COLOR.axis;
     ctx.beginPath();
-    ctx.moveTo(W, oy); ctx.lineTo(W-9, oy-4); ctx.lineTo(W-9, oy+4); ctx.closePath(); ctx.fill();
+    ctx.moveTo(W, oy); ctx.lineTo(W-11, oy-5); ctx.lineTo(W-11, oy+5); ctx.closePath(); ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(ox, 0); ctx.lineTo(ox-4, 9); ctx.lineTo(ox+4, 9); ctx.closePath(); ctx.fill();
+    ctx.moveTo(ox, 0); ctx.lineTo(ox-5, 11); ctx.lineTo(ox+5, 11); ctx.closePath(); ctx.fill();
 
-    // 刻度标签
-    ctx.fillStyle = COLOR.text; ctx.font = '11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    for(var gx = Math.ceil(range.xMin/xStep)*xStep; gx <= range.xMax; gx += xStep){
+    // 刻度短线 + 数字标签
+    ctx.fillStyle = COLOR.text;
+    ctx.font = '13px sans-serif';
+
+    // x 轴刻度
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    for(var gx = -5; gx <= 5; gx++){
       if(Math.abs(gx) < 1e-9) continue;
       var ppx = toPx(gx,0);
-      ctx.fillText(fmt(gx), ppx[0], Math.min(oy+5, H-16));
+      ctx.beginPath(); ctx.strokeStyle = COLOR.axis; ctx.lineWidth = 1.6;
+      ctx.moveTo(ppx[0], oy-5); ctx.lineTo(ppx[0], oy+5); ctx.stroke();
+      ctx.fillText(fmt(gx), ppx[0], oy+8);
     }
-    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    for(var gy = Math.ceil(range.yMin/yStep)*yStep; gy <= range.yMax; gy += yStep){
+    // y 轴刻度（标签放在 y 轴左侧，避免与曲线重叠）
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for(var gy = -5; gy <= 5; gy++){
       if(Math.abs(gy) < 1e-9) continue;
       var ppy = toPx(0,gy);
-      ctx.fillText(fmt(gy), ox+6, ppy[1]);
+      ctx.beginPath(); ctx.strokeStyle = COLOR.axis; ctx.lineWidth = 1.6;
+      ctx.moveTo(ox-5, ppy[1]); ctx.lineTo(ox+5, ppy[1]); ctx.stroke();
+      ctx.fillText(fmt(gy), ox-9, ppy[1]);
     }
     // 原点 O
-    ctx.fillText('O', ox+6, oy+14);
-  }
-
-  function niceStep(raw){
-    var s = Math.pow(10, Math.floor(Math.log10(raw)));
-    var m = raw/s;
-    if(m < 1.5) return s;
-    if(m < 3.5) return 2*s;
-    if(m < 7.5) return 5*s;
-    return 10*s;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('O', ox+8, oy+16);
   }
 
   function drawPoint(x,y,color,label,labelDx,labelDy){
     var p = toPx(x,y);
-    ctx.beginPath(); ctx.arc(p[0],p[1],5,0,Math.PI*2);
+    ctx.beginPath(); ctx.arc(p[0],p[1],6,0,Math.PI*2);
     ctx.fillStyle = color; ctx.fill();
-    ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = '#fff'; ctx.stroke();
     if(label){
-      ctx.fillStyle = COLOR.text; ctx.font = '12px sans-serif';
+      ctx.fillStyle = COLOR.text; ctx.font = '13px sans-serif';
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.fillText(label, p[0]+(labelDx||10), p[1]+(labelDy||0));
+      ctx.fillText(label, p[0]+(labelDx||12), p[1]+(labelDy||0));
     }
   }
 
@@ -319,7 +313,6 @@
     var info = updateInfo(a,b,c,valid);
 
     ctx.clearRect(0,0,W,H);
-    range = computeRange(a,b,c,valid);
     drawGrid();
 
     if(!valid) return;
@@ -328,14 +321,14 @@
     var axisX = info.xv;
     var axisPx = toPx(axisX,0)[0];
     ctx.save();
-    ctx.strokeStyle = COLOR.dash; ctx.lineWidth = 1.2;
-    ctx.setLineDash([6,5]);
+    ctx.strokeStyle = COLOR.dash; ctx.lineWidth = 1.4;
+    ctx.setLineDash([7,5]);
     ctx.beginPath(); ctx.moveTo(axisPx,0); ctx.lineTo(axisPx,H); ctx.stroke();
     ctx.restore();
 
-    // 抛物线
-    ctx.strokeStyle = COLOR.curve; ctx.lineWidth = 2.6; ctx.beginPath();
-    var n = 220;
+    // 抛物线（加粗）
+    ctx.strokeStyle = COLOR.curve; ctx.lineWidth = 3.2; ctx.lineJoin = 'round'; ctx.beginPath();
+    var n = 240;
     for(var i=0;i<=n;i++){
       var x = range.xMin + (range.xMax-range.xMin)*i/n;
       var y = a*x*x + b*x + c;
@@ -346,14 +339,22 @@
 
     // 顶点
     drawPoint(info.xv, info.yv, COLOR.vertex,
-      '顶点 ' + fmtPt(info.xv, info.yv), 10, -12);
+      '顶点 ' + fmtPt(info.xv, info.yv), 12, -14);
     // y 轴交点
-    drawPoint(0, c, COLOR.yint, '(0, ' + fmt(c) + ')', 10, 12);
+    drawPoint(0, c, COLOR.yint, '(0, ' + fmt(c) + ')', 12, 14);
     // x 轴交点
     info.roots.forEach(function(r){
-      drawPoint(r, 0, COLOR.xint, fmtPt(r,0), 10, -12);
+      drawPoint(r, 0, COLOR.xint, fmtPt(r,0), 12, -14);
     });
   }
+
+  /* ---------- 面板折叠 ---------- */
+  toggleBtn.addEventListener('click', function(){
+    var collapsed = panelCard.classList.toggle('collapsed');
+    toggleBtn.textContent = collapsed ? '展开面板 ▼' : '收起面板 ▲';
+    // 面板高度变化后重新测量绘图区
+    setTimeout(resize, 60);
+  });
 
   /* ---------- 交互 ---------- */
   [inpA,inpB,inpC].forEach(function(el){
