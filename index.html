@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>二次函数 y = ax² + bx + c 图像演示</title>
+<style>
+  :root{
+    --bg:#f4f7fb; --card:#ffffff; --ink:#1f2d3d; --sub:#5b6b7c; --line:#dbe4ee;
+    --accent:#2563b8; --curve:#2563b8; --vertex:#d64545; --yint:#2e9e6b; --xint:#e08a1e;
+    --warn-bg:#fdecec; --warn-ink:#b4232a; --warn-line:#f2b6b9;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    background:var(--bg);color:var(--ink);min-height:100vh;padding:16px;
+  }
+  .wrap{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+  header h1{font-size:20px;font-weight:700}
+  header p{color:var(--sub);font-size:13px;margin-top:4px}
+  .layout{display:grid;grid-template-columns:300px 1fr;gap:14px}
+  @media (max-width:760px){.layout{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 1px 3px rgba(31,45,61,.08)}
+  .formula{font-size:17px;text-align:center;padding:10px 8px;background:#f0f5fc;border-radius:10px;margin-bottom:14px;font-weight:600}
+  .formula sub{font-size:.75em}
+  .inputs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+  .field label{display:block;font-size:13px;color:var(--sub);margin-bottom:5px}
+  .field input{
+    width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:9px;font-size:15px;
+    color:var(--ink);background:#fff;outline:none;
+  }
+  .field input:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(37,99,184,.15)}
+  .hint{font-size:12px;color:var(--sub);line-height:1.6}
+  .warn{
+    display:none;margin-top:10px;padding:10px 12px;border:1px solid var(--warn-line);background:var(--warn-bg);
+    color:var(--warn-ink);border-radius:10px;font-size:13px;line-height:1.6;
+  }
+  .warn.show{display:block}
+  .info{margin-top:14px;display:flex;flex-direction:column;gap:9px}
+  .info .row{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:8px 10px;background:#f7fafc;border-radius:9px}
+  .info .row .k{color:var(--sub);flex:none}
+  .info .row .v{font-weight:600;text-align:right}
+  .info .row .v small{font-weight:400;color:var(--sub)}
+  .legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px;font-size:12.5px;color:var(--sub)}
+  .legend span{display:inline-flex;align-items:center;gap:5px}
+  .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+  .canvas-card{padding:12px;display:flex;flex-direction:column}
+  .canvas-box{position:relative;width:100%;flex:1;min-height:380px}
+  canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  footer{font-size:12px;color:var(--sub);text-align:center;padding:6px 0 14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>二次函数图像演示：y = ax² + bx + c</h1>
+    <p>输入系数 a、b、c，页面会实时绘制抛物线，并显示开口方向、对称轴、顶点、交点等关键信息。</p>
+  </header>
+
+  <div class="layout">
+    <!-- 左侧：输入与信息 -->
+    <section class="card">
+      <div class="formula">y = <span id="formulaExpr">x² − 2x − 3</span></div>
+
+      <div class="inputs">
+        <div class="field">
+          <label for="inpA">a（二次项系数）</label>
+          <input id="inpA" type="number" step="any" value="1">
+        </div>
+        <div class="field">
+          <label for="inpB">b（一次项系数）</label>
+          <input id="inpB" type="number" step="any" value="-2">
+        </div>
+        <div class="field">
+          <label for="inpC">c（常数项）</label>
+          <input id="inpC" type="number" step="any" value="-3">
+        </div>
+      </div>
+
+      <div class="warn" id="warn">
+        注意：二次函数要求 <b>a ≠ 0</b>。当前 a = 0，函数退化为一次函数，暂不绘制抛物线；请修改 a 的取值。
+      </div>
+
+      <div class="info" id="info">
+        <div class="row"><span class="k">开口方向</span><span class="v" id="rOpen">—</span></div>
+        <div class="row"><span class="k">对称轴</span><span class="v" id="rAxis">—</span></div>
+        <div class="row"><span class="k">顶点坐标</span><span class="v" id="rVertex">—</span></div>
+        <div class="row"><span class="k">与 y 轴交点</span><span class="v" id="rYInt">—</span></div>
+        <div class="row"><span class="k">判别式 Δ = b² − 4ac</span><span class="v" id="rDelta">—</span></div>
+        <div class="row"><span class="k">与 x 轴交点</span><span class="v" id="rXInt">—</span></div>
+      </div>
+
+      <div class="legend">
+        <span><i class="dot" style="background:var(--curve)"></i>抛物线</span>
+        <span><i class="dot" style="background:var(--vertex)"></i>顶点</span>
+        <span><i class="dot" style="background:var(--yint)"></i>y 轴交点</span>
+        <span><i class="dot" style="background:var(--xint)"></i>x 轴交点</span>
+      </div>
+    </section>
+
+    <!-- 右侧：坐标系 -->
+    <section class="card canvas-card">
+      <div class="canvas-box" id="canvasBox">
+        <canvas id="cv"></canvas>
+      </div>
+    </section>
+  </div>
+
+  <footer>适用于课堂演示 · 手机与电脑浏览器均可打开 · 所有计算均在本地完成</footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var inpA = document.getElementById('inpA'),
+      inpB = document.getElementById('inpB'),
+      inpC = document.getElementById('inpC'),
+      warn = document.getElementById('warn'),
+      cv = document.getElementById('cv'),
+      box = document.getElementById('canvasBox'),
+      ctx = cv.getContext('2d');
+
+  var COLOR = {
+    curve:'#2563b8', vertex:'#d64545', yint:'#2e9e6b', xint:'#e08a1e',
+    axis:'#33475b', grid:'#e8eef4', gridMinor:'#f2f6fa', text:'#5b6b7c', dash:'#b9c8d6'
+  };
+
+  /* ---------- 工具函数 ---------- */
+  function num(v){ var n = parseFloat(v); return isNaN(n) ? 0 : n; }
+  function fmt(n){
+    if(!isFinite(n)) return '—';
+    var r = Math.round(n*100)/100;
+    if(Object.is(r,-0)) r = 0;
+    return String(r);
+  }
+  function fmtPt(x,y){ return '(' + fmt(x) + ', ' + fmt(y) + ')'; }
+
+  function readCoeffs(){
+    return { a:num(inpA.value), b:num(inpB.value), c:num(inpC.value) };
+  }
+
+  /* ---------- 信息面板 ---------- */
+  function setRow(id, text){ document.getElementById(id).textContent = text; }
+
+  function formatFormula(a,b,c){
+    function term(coef, varPart, first){
+      if(coef === 0) return null;
+      var absCoef = Math.abs(coef);
+      var coefStr = (varPart && absCoef === 1) ? '' : fmt(absCoef);
+      var body = coefStr + varPart;
+      if(first) return (coef < 0 ? '− ' : '') + body;
+      return (coef > 0 ? ' + ' : ' − ') + body;
+    }
+    var parts = [];
+    var t;
+    if((t = term(a, 'x²', parts.length === 0))) parts.push(t);
+    if((t = term(b, 'x', parts.length === 0))) parts.push(t);
+    if((t = term(c, '', parts.length === 0))) parts.push(t);
+    return parts.length ? parts.join('') : '0';
+  }
+
+  function updateInfo(a,b,c,valid){
+    document.getElementById('formulaExpr').textContent = formatFormula(a,b,c);
+
+    if(!valid){
+      setRow('rOpen','—'); setRow('rAxis','—'); setRow('rVertex','—');
+      setRow('rYInt','—'); setRow('rDelta','—'); setRow('rXInt','—');
+      warn.classList.add('show');
+      return;
+    }
+    warn.classList.remove('show');
+
+    var delta = b*b - 4*a*c;
+    var xv = -b/(2*a);
+    var yv = a*xv*xv + b*xv + c;
+
+    setRow('rOpen', a > 0 ? '向上开口（a > 0）' : '向下开口（a < 0）');
+    setRow('rAxis', 'x = ' + fmt(xv));
+    setRow('rVertex', fmtPt(xv, yv));
+    setRow('rYInt', fmtPt(0, c));
+    setRow('rDelta', fmt(delta) + '（' + (delta > 0 ? 'Δ > 0' : delta === 0 ? 'Δ = 0' : 'Δ < 0') + '）');
+
+    var roots = [];
+    if(delta > 0){
+      var s = Math.sqrt(delta);
+      roots.push((-b - s)/(2*a), (-b + s)/(2*a));
+      roots.sort(function(p,q){return p-q;});
+      setRow('rXInt', fmtPt(roots[0],0) + '、' + fmtPt(roots[1],0));
+    }else if(delta === 0){
+      roots.push(xv);
+      setRow('rXInt', fmtPt(xv,0) + '（一个交点，即顶点）');
+    }else{
+      setRow('rXInt', '无交点（抛物线与 x 轴不相交）');
+    }
+    return { delta:delta, xv:xv, yv:yv, roots:roots };
+  }
+
+  /* ---------- 画布尺寸 ---------- */
+  var W = 0, H = 0, dpr = 1;
+  function resize(){
+    dpr = window.devicePixelRatio || 1;
+    var rect = box.getBoundingClientRect();
+    W = Math.max(rect.width, 280); H = Math.max(rect.height, 320);
+    cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    draw();
+  }
+
+  /* ---------- 坐标变换 ---------- */
+  // 根据函数可见范围求 x/y 绘图区间
+  function computeRange(a,b,c,valid){
+    var pad = 1.2;
+    if(!valid){
+      return { xMin:-6, xMax:6, yMin:-6, yMax:6 };
+    }
+    var xv = -b/(2*a), yv = a*xv*xv + b*xv + c;
+    var half = 6;
+    var xs = [xv - half, xv, xv + half, 0];
+    var ys = xs.map(function(x){ return a*x*x + b*x + c; });
+    ys.push(yv, c);
+    var yMin = Math.min.apply(null, ys), yMax = Math.max.apply(null, ys);
+    var xMin = Math.min.apply(null, xs), xMax = Math.max.apply(null, xs);
+    var yPad = Math.max((yMax-yMin)*0.18, 1);
+    var xPad = Math.max((xMax-xMin)*0.15, 1);
+    // 保证原点附近仍在视野内（y 轴可见）
+    if(0 < xMin) xMin = Math.min(0, xMin - xPad);
+    if(0 > xMax) xMax = Math.max(0, xMax + xPad);
+    return {
+      xMin:xMin - xPad, xMax:xMax + xPad,
+      yMin:yMin - yPad, yMax:yMax + yPad
+    };
+  }
+
+  var range;
+  function toPx(x, y){
+    var px = (x - range.xMin)/(range.xMax - range.xMin) * W;
+    var py = H - (y - range.yMin)/(range.yMax - range.yMin) * H;
+    return [px, py];
+  }
+
+  /* ---------- 绘图 ---------- */
+  function drawGrid(){
+    ctx.lineWidth = 1;
+    // 网格（每单位一格）
+    var xStep = niceStep((range.xMax-range.xMin)/Math.max(W/70,1));
+    var yStep = niceStep((range.yMax-range.yMin)/Math.max(H/70,1));
+
+    ctx.strokeStyle = COLOR.grid;
+    ctx.beginPath();
+    for(var x = Math.ceil(range.xMin/xStep)*xStep; x <= range.xMax; x += xStep){
+      var px = toPx(x,0)[0];
+      ctx.moveTo(px,0); ctx.lineTo(px,H);
+    }
+    for(var y = Math.ceil(range.yMin/yStep)*yStep; y <= range.yMax; y += yStep){
+      var py = toPx(0,y)[1];
+      ctx.moveTo(0,py); ctx.lineTo(W,py);
+    }
+    ctx.stroke();
+
+    // 坐标轴
+    var ox = toPx(0,0)[0], oy = toPx(0,0)[1];
+    ctx.strokeStyle = COLOR.axis; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    // x 轴
+    ctx.moveTo(0, oy); ctx.lineTo(W, oy);
+    // y 轴
+    ctx.moveTo(ox, 0); ctx.lineTo(ox, H);
+    ctx.stroke();
+
+    // 箭头
+    ctx.fillStyle = COLOR.axis;
+    ctx.beginPath();
+    ctx.moveTo(W, oy); ctx.lineTo(W-9, oy-4); ctx.lineTo(W-9, oy+4); ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(ox, 0); ctx.lineTo(ox-4, 9); ctx.lineTo(ox+4, 9); ctx.closePath(); ctx.fill();
+
+    // 刻度标签
+    ctx.fillStyle = COLOR.text; ctx.font = '11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    for(var gx = Math.ceil(range.xMin/xStep)*xStep; gx <= range.xMax; gx += xStep){
+      if(Math.abs(gx) < 1e-9) continue;
+      var ppx = toPx(gx,0);
+      ctx.fillText(fmt(gx), ppx[0], Math.min(oy+5, H-16));
+    }
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    for(var gy = Math.ceil(range.yMin/yStep)*yStep; gy <= range.yMax; gy += yStep){
+      if(Math.abs(gy) < 1e-9) continue;
+      var ppy = toPx(0,gy);
+      ctx.fillText(fmt(gy), ox+6, ppy[1]);
+    }
+    // 原点 O
+    ctx.fillText('O', ox+6, oy+14);
+  }
+
+  function niceStep(raw){
+    var s = Math.pow(10, Math.floor(Math.log10(raw)));
+    var m = raw/s;
+    if(m < 1.5) return s;
+    if(m < 3.5) return 2*s;
+    if(m < 7.5) return 5*s;
+    return 10*s;
+  }
+
+  function drawPoint(x,y,color,label,labelDx,labelDy){
+    var p = toPx(x,y);
+    ctx.beginPath(); ctx.arc(p[0],p[1],5,0,Math.PI*2);
+    ctx.fillStyle = color; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+    if(label){
+      ctx.fillStyle = COLOR.text; ctx.font = '12px sans-serif';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, p[0]+(labelDx||10), p[1]+(labelDy||0));
+    }
+  }
+
+  function draw(){
+    var coeff = readCoeffs();
+    var a = coeff.a, b = coeff.b, c = coeff.c;
+    var valid = Math.abs(a) > 1e-12;
+    var info = updateInfo(a,b,c,valid);
+
+    ctx.clearRect(0,0,W,H);
+    range = computeRange(a,b,c,valid);
+    drawGrid();
+
+    if(!valid) return;
+
+    // 对称轴（虚线）
+    var axisX = info.xv;
+    var axisPx = toPx(axisX,0)[0];
+    ctx.save();
+    ctx.strokeStyle = COLOR.dash; ctx.lineWidth = 1.2;
+    ctx.setLineDash([6,5]);
+    ctx.beginPath(); ctx.moveTo(axisPx,0); ctx.lineTo(axisPx,H); ctx.stroke();
+    ctx.restore();
+
+    // 抛物线
+    ctx.strokeStyle = COLOR.curve; ctx.lineWidth = 2.6; ctx.beginPath();
+    var n = 220;
+    for(var i=0;i<=n;i++){
+      var x = range.xMin + (range.xMax-range.xMin)*i/n;
+      var y = a*x*x + b*x + c;
+      var p = toPx(x,y);
+      if(i===0) ctx.moveTo(p[0],p[1]); else ctx.lineTo(p[0],p[1]);
+    }
+    ctx.stroke();
+
+    // 顶点
+    drawPoint(info.xv, info.yv, COLOR.vertex,
+      '顶点 ' + fmtPt(info.xv, info.yv), 10, -12);
+    // y 轴交点
+    drawPoint(0, c, COLOR.yint, '(0, ' + fmt(c) + ')', 10, 12);
+    // x 轴交点
+    info.roots.forEach(function(r){
+      drawPoint(r, 0, COLOR.xint, fmtPt(r,0), 10, -12);
+    });
+  }
+
+  /* ---------- 交互 ---------- */
+  [inpA,inpB,inpC].forEach(function(el){
+    el.addEventListener('input', draw);
+  });
+  if(window.ResizeObserver){
+    new ResizeObserver(resize).observe(box);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+})();
+</script>
+</body>
+</html>
